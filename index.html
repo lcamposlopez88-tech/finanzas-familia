@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="theme-color" content="#1D9E75"/>
+<title>Finanzas Familia</title>
+<link rel="manifest" href="manifest.json"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+body{background:#f5f5f5;display:flex;justify-content:center}
+#app{width:100%;max-width:430px;min-height:100dvh;background:#fff;display:flex;flex-direction:column;position:relative}
+input,select{width:100%;padding:10px 12px;border:1px solid #ddd;border-radius:8px;font-size:15px;margin-bottom:4px;background:#fff}
+button{cursor:pointer;border:1px solid #ddd;border-radius:8px;padding:8px 14px;background:#fff;font-size:14px}
+.btn-primary{background:#1D9E75;color:#fff;border:none;width:100%;padding:13px;border-radius:10px;font-size:15px;font-weight:500}
+.tab-bar{display:flex;border-top:1px solid #eee;background:#fff;position:sticky;bottom:0}
+.tab{flex:1;padding:10px 0 8px;background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer}
+.tab span{font-size:18px;line-height:1}
+.tab small{font-size:10px;color:#888}
+.tab.active small{color:#1D9E75}
+.tab.active span{color:#1D9E75}
+.card{background:#fff;border:1px solid #eee;border-radius:14px;overflow:hidden;margin-bottom:12px}
+.screen{flex:1;overflow-y:auto;padding:16px}
+.label{font-size:12px;color:#888;margin-bottom:4px;display:block}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #f0f0f0}
+.avatar{border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:500;flex-shrink:0}
+.bar-bg{height:8px;background:#f0f0f0;border-radius:4px}
+.bar-fill{height:100%;border-radius:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#f8f8f8;border-radius:10px;padding:12px}
+.msg{font-size:12px;color:#1D9E75;margin:6px 0}
+.err{font-size:13px;color:#E24B4A;text-align:center;margin:6px 0}
+.header{padding:12px 16px;border-bottom:1px solid #eee;display:flex;align-items:center;justify-content:space-between}
+</style>
+</head>
+<body>
+<div id="app"><div style="display:flex;align-items:center;justify-content:center;flex:1;font-size:40px">💰</div></div>
+
+<script type="module">
+import{createClient}from'https://esm.sh/@supabase/supabase-js@2';
+
+const SURL='https://hqeuvfvthrmhbsrevrwb.supabase.co';
+const SKEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhxZXV2ZnZ0aHJtaGJzcmV2cndiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc3ODQ1MDAsImV4cCI6MjA5MzM2MDUwMH0.t_Wcx5MgpV8axJkZt8yargi9G7NncKP4dngFPfd8V_Q';
+const sb=createClient(SURL,SKEY);
+
+const CATS=['Comida','Transporte','Educación','Salud','Hogar','Entretenimiento','Ropa','Servicios','Otro'];
+const CCOLOR={Comida:'#1D9E75',Transporte:'#378ADD','Educación':'#7F77DD',Salud:'#E24B4A',Hogar:'#BA7517',Entretenimiento:'#D4537E',Ropa:'#5DCAA5',Servicios:'#888780',Otro:'#639922'};
+const CICON={Comida:'🛒',Transporte:'🚗','Educación':'📚',Salud:'💊',Hogar:'🏠',Entretenimiento:'🎬',Ropa:'👕',Servicios:'💡',Otro:'💳'};
+const ACOLORS=['#1D9E75','#378ADD','#7F77DD','#D4537E','#BA7517','#E24B4A'];
+
+let STATE={user:null,profile:null,gastos:[],tab:'home'};
+
+const fmt=n=>`$${Number(n||0).toFixed(2)}`;
+const today=()=>new Date().toISOString().split('T')[0];
+const avatarColor=name=>ACOLORS[(name||'A').charCodeAt(0)%ACOLORS.length];
+const avatarHTML=(name,color,size=36)=>{
+  const bg=color||avatarColor(name);
+  const init=(name||'?').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  return `<div class="avatar" style="width:${size}px;height:${size}px;background:${bg};font-size:${size*0.36}px">${init}</div>`;
+};
+
+function render(){
+  const app=document.getElementById('app');
+  if(!STATE.user){renderAuth(app);return;}
+  app.innerHTML=`
+    <div class="header">
+      <span style="font-size:17px;font-weight:500">💰 Finanzas Familia</span>
+      <button onclick="logout()" style="font-size:12px;color:#888">Salir</button>
+    </div>
+    <div class="screen" id="screen"></div>
+    <div class="tab-bar">
+      ${['home','add','history','chart'].map((t,i)=>{
+        const icons=['⊞','+','☰','◎'];
+        const labels=['Inicio','Agregar','Historial','Gráficos'];
+        return `<button class="tab${STATE.tab===t?' active':''}" onclick="setTab('${t}')"><span>${icons[i]}</span><small>${labels[i]}</small></button>`;
+      }).join('')}
+    </div>`;
+  const screen=document.getElementById('screen');
+  if(STATE.tab==='home')renderHome(screen);
+  else if(STATE.tab==='add')renderAdd(screen);
+  else if(STATE.tab==='history')renderHistory(screen);
+  else renderChart(screen);
+}
+
+function renderAuth(app){
+  app.innerHTML=`
+    <div style="padding:32px 24px;display:flex;flex-direction:column;gap:14px;flex:1">
+      <div style="text-align:center;margin-bottom:8px">
+        <div style="font-size:52px;margin-bottom:10px">💰</div>
+        <p style="font-size:22px;font-weight:500;margin-bottom:4px">Finanzas Familia</p>
+        <p style="font-size:13px;color:#888">Control familiar de gastos</p>
+      </div>
+      <div style="display:flex;background:#f0f0f0;border-radius:10px;padding:4px" id="mode-tabs">
+        <button onclick="switchMode('login')" id="btn-login" style="flex:1;padding:8px;border:none;border-radius:8px;background:#fff;font-weight:500">Iniciar sesión</button>
+        <button onclick="switchMode('registro')" id="btn-registro" style="flex:1;padding:8px;border:none;border-radius:8px;background:transparent;font-weight:400">Registrarse</button>
+      </div>
+      <div id="nombre-field" style="display:none">
+        <label class="label">Tu nombre completo</label>
+        <input id="nombre" placeholder="Ej: Luis Campos"/>
+      </div>
+      <div>
+        <label class="label">Correo electrónico</label>
+        <input id="email" type="email" placeholder="correo@ejemplo.com"/>
+      </div>
+      <div>
+        <label class="label">Contraseña</label>
+        <input id="pass" type="password" placeholder="Mínimo 6 caracteres"/>
+      </div>
+      <p id="auth-msg" class="err" style="display:none"></p>
+      <button class="btn-primary" onclick="doAuth()">Entrar</button>
+      <p style="font-size:12px;color:#888;text-align:center" id="auth-hint">¿Primera vez? Cambia a "Registrarse"</p>
+    </div>`;
+}
+
+let authMode='login';
+window.switchMode=m=>{
+  authMode=m;
+  document.getElementById('nombre-field').style.display=m==='registro'?'block':'none';
+  document.getElementById('btn-login').style.background=m==='login'?'#fff':'transparent';
+  document.getElementById('btn-login').style.fontWeight=m==='login'?'500':'400';
+  document.getElementById('btn-registro').style.background=m==='registro'?'#fff':'transparent';
+  document.getElementById('btn-registro').style.fontWeight=m==='registro'?'500':'400';
+  document.getElementById('auth-hint').style.display=m==='registro'?'none':'block';
+};
+
+window.doAuth=async()=>{
+  const email=document.getElementById('email').value;
+  const pass=document.getElementById('pass').value;
+  const msgEl=document.getElementById('auth-msg');
+  msgEl.style.display='none';
+  if(!email||!pass){msgEl.textContent='Completa todos los campos';msgEl.style.display='block';return;}
+  try{
+    if(authMode==='login'){
+      const{data,error}=await sb.auth.signInWithPassword({email,password:pass});
+      if(error)throw error;
+      await loadUser(data.user);
+    } else {
+      const nombre=document.getElementById('nombre').value;
+      if(!nombre){msgEl.textContent='Ingresa tu nombre';msgEl.style.display='block';return;}
+      const{data,error}=await sb.auth.signUp({email,password:pass});
+      if(error)throw error;
+      if(data.user){
+        await sb.from('profiles').insert({id:data.user.id,nombre,avatar_color:ACOLORS[Math.floor(Math.random()*ACOLORS.length)]});
+        await loadUser(data.user);
+      }
+    }
+  }catch(e){msgEl.textContent=e.message||'Error, intenta de nuevo';msgEl.style.display='block';}
+};
+
+window.logout=async()=>{await sb.auth.signOut();STATE={user:null,profile:null,gastos:[],tab:'home'};render();};
+window.setTab=t=>{STATE.tab=t;render();};
+
+async function loadUser(u){
+  STATE.user=u;
+  const{data}=await sb.from('profiles').select('*').eq('id',u.id).single();
+  STATE.profile=data;
+  await loadGastos();
+  render();
+}
+
+async function loadGastos(){
+  const{data}=await sb.from('gastos').select('*,profiles(nombre,avatar_color)').order('created_at',{ascending:false}).limit(100);
+  STATE.gastos=data||[];
+}
+
+function renderHome(el){
+  const mes=new Date().toISOString().slice(0,7);
+  const gm=STATE.gastos.filter(g=>g.fecha&&g.fecha.startsWith(mes));
+  const total=gm.reduce((s,g)=>s+Number(g.monto),0);
+  const byCat={};gm.forEach(g=>{byCat[g.categoria]=(byCat[g.categoria]||0)+Number(g.monto);});
+  const top=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  const recent=[...STATE.gastos].slice(0,5);
+  const p=STATE.profile;
+  el.innerHTML=`
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+      ${avatarHTML(p?.nombre||'?',p?.avatar_color)}
+      <div><p style="font-size:14px;font-weight:500">Hola, ${(p?.nombre||'').split(' ')[0]} 👋</p><p style="font-size:12px;color:#888">Mayo 2026</p></div>
+    </div>
+    <div style="background:#1D9E75;border-radius:16px;padding:20px 16px;color:#fff;margin-bottom:16px">
+      <p style="font-size:12px;opacity:.85">Gasto familiar del mes</p>
+      <p style="font-size:34px;font-weight:500;margin:4px 0">${fmt(total)}</p>
+      <p style="font-size:12px;opacity:.75">${gm.length} transacciones</p>
+    </div>
+    ${top.length?`<p style="font-size:13px;font-weight:500;color:#888;margin-bottom:8px">Top categorías</p>
+    <div class="grid2" style="margin-bottom:16px">${top.map(([cat,amt])=>`
+      <div class="stat"><span style="font-size:20px">${CICON[cat]||'💳'}</span>
+      <p style="font-size:11px;color:#888;margin:4px 0 2px">${cat}</p>
+      <p style="font-size:14px;font-weight:500">${fmt(amt)}</p></div>`).join('')}</div>`:''}
+    <p style="font-size:13px;font-weight:500;color:#888;margin-bottom:8px">Movimientos recientes</p>
+    ${recent.length===0?'<p style="text-align:center;color:#888;font-size:13px;padding:20px">Aún no hay gastos</p>':''}
+    ${recent.map(g=>`
+      <div class="row">
+        <div style="width:38px;height:38px;border-radius:10px;background:${(CCOLOR[g.categoria]||'#888')}22;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0">${CICON[g.categoria]||'💳'}</div>
+        <div style="flex:1;min-width:0">
+          <p style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g.lugar}</p>
+          <p style="font-size:11px;color:#888">${g.categoria} · ${g.profiles?.nombre||'Familiar'}</p>
+        </div>
+        <span style="font-size:14px;font-weight:500;color:#E24B4A;flex-shrink:0">-${fmt(g.monto)}</span>
+      </div>`).join('')}`;
+}
+
+function renderAdd(el){
+  el.innerHTML=`
+    <input type="file" accept="image/*" capture="environment" id="photo-input" style="display:none" onchange="handlePhoto(event)"/>
+    <div id="photo-zone" onclick="document.getElementById('photo-input').click()" style="border:2px dashed #ccc;border-radius:14px;padding:28px 16px;text-align:center;cursor:pointer;margin-bottom:14px">
+      <div style="font-size:36px;margin-bottom:6px">📷</div>
+      <p style="font-size:14px;font-weight:500">Toca para fotografiar el recibo</p>
+      <p style="font-size:12px;color:#888;margin-top:4px">La IA extrae los datos automáticamente</p>
+    </div>
+    <p id="ai-msg" class="msg" style="display:none"></p>
+    <label class="label">Monto ($)</label>
+    <input id="monto" type="number" placeholder="0.00" style="font-size:22px;font-weight:500"/>
+    <label class="label">Lugar / Establecimiento</label>
+    <input id="lugar" placeholder="Ej: Súper Selectos"/>
+    <div class="grid2">
+      <div><label class="label">Categoría</label>
+        <select id="cat">${CATS.map(c=>`<option>${c}</option>`).join('')}</select></div>
+      <div><label class="label">Pago</label>
+        <select id="metodo"><option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="desconocido">Otro</option></select></div>
+    </div>
+    <label class="label">Fecha</label>
+    <input id="fecha" type="date" value="${today()}"/>
+    <label class="label">Nota (opcional)</label>
+    <input id="nota" placeholder="Descripción breve..."/>
+    <br/>
+    <button class="btn-primary" onclick="saveGasto()" style="margin-top:12px" id="btn-save">Registrar gasto</button>`;
+}
+
+let photoFile=null;
+window.handlePhoto=async(e)=>{
+  const file=e.target.files[0];if(!file)return;
+  photoFile=file;
+  const zone=document.getElementById('photo-zone');
+  const msg=document.getElementById('ai-msg');
+  const reader=new FileReader();
+  reader.onload=async ev=>{
+    zone.innerHTML=`<img src="${ev.target.result}" style="width:100%;max-height:160px;object-fit:cover;border-radius:10px;display:block"/>`;
+    msg.textContent='Analizando recibo con IA...';msg.style.display='block';
+    try{
+      const b64=ev.target.result.split(',')[1];
+      const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:400,messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:file.type,data:b64}},{type:'text',text:'Analiza este recibo. Responde SOLO con JSON sin backticks: {"monto_total":numero,"lugar":"nombre","categoria":"Comida o Transporte o Educación o Salud o Hogar o Entretenimiento o Ropa o Servicios o Otro","metodo_pago":"efectivo o tarjeta o desconocido","nota":"descripcion breve"}'}]}]})});
+      const data=await res.json();
+      const txt=data.content.find(c=>c.type==='text')?.text||'{}';
+      const p=JSON.parse(txt.replace(/```json|```/g,'').trim());
+      if(p.monto_total)document.getElementById('monto').value=p.monto_total;
+      if(p.lugar)document.getElementById('lugar').value=p.lugar;
+      if(p.categoria&&CATS.includes(p.categoria))document.getElementById('cat').value=p.categoria;
+      if(p.metodo_pago)document.getElementById('metodo').value=p.metodo_pago;
+      if(p.nota)document.getElementById('nota').value=p.nota;
+      msg.textContent='✓ Datos extraídos — verifica y ajusta si es necesario';
+    }catch{msg.textContent='No se pudo leer. Ingresa los datos manualmente.';}
+  };
+  reader.readAsDataURL(file);
+};
+
+window.saveGasto=async()=>{
+  const monto=document.getElementById('monto').value;
+  const lugar=document.getElementById('lugar').value;
+  if(!monto||!lugar){alert('Ingresa monto y lugar.');return;}
+  const btn=document.getElementById('btn-save');
+  btn.textContent='Guardando...';btn.disabled=true;
+  let foto_url=null;
+  if(photoFile){
+    const ext=photoFile.name.split('.').pop();
+    const path=`${STATE.user.id}/${Date.now()}.${ext}`;
+    const{error}=await sb.storage.from('recibos').upload(path,photoFile);
+    if(!error){const{data}=sb.storage.from('recibos').getPublicUrl(path);foto_url=data.publicUrl;}
+  }
+  const{error}=await sb.from('gastos').insert({user_id:STATE.user.id,monto:parseFloat(monto),categoria:document.getElementById('cat').value,lugar,nota:document.getElementById('nota').value,fecha:document.getElementById('fecha').value,metodo_pago:document.getElementById('metodo').value,foto_url});
+  if(error){alert('Error: '+error.message);btn.textContent='Registrar gasto';btn.disabled=false;return;}
+  photoFile=null;
+  await loadGastos();
+  STATE.tab='home';
+  render();
+};
+
+function renderHistory(el){
+  el.innerHTML=`
+    <input id="search" placeholder="Buscar..." oninput="filterHistory()" style="margin-bottom:10px"/>
+    <select id="filter-cat" onchange="filterHistory()" style="margin-bottom:14px">
+      <option value="Todas">Todas las categorías</option>
+      ${CATS.map(c=>`<option>${c}</option>`).join('')}
+    </select>
+    <div id="history-list"></div>`;
+  filterHistory();
+}
+
+window.filterHistory=()=>{
+  const s=(document.getElementById('search')?.value||'').toLowerCase();
+  const cat=document.getElementById('filter-cat')?.value||'Todas';
+  const filtered=STATE.gastos.filter(g=>{
+    const ms=(g.lugar||'').toLowerCase().includes(s)||(g.nota||'').toLowerCase().includes(s);
+    return ms&&(cat==='Todas'||g.categoria===cat);
+  });
+  const el=document.getElementById('history-list');
+  if(!el)return;
+  el.innerHTML=filtered.length===0?'<p style="text-align:center;color:#888;font-size:13px;padding:20px">Sin resultados</p>':
+    filtered.map(g=>`<div class="row">
+      ${avatarHTML(g.profiles?.nombre||'?',g.profiles?.avatar_color,36)}
+      <div style="flex:1;min-width:0">
+        <p style="font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g.lugar}</p>
+        <p style="font-size:11px;color:#888">${g.categoria} · ${g.fecha}</p>
+        ${g.nota?`<p style="font-size:11px;color:#888;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${g.nota}</p>`:''}
+      </div>
+      <div style="text-align:right;flex-shrink:0">
+        <p style="font-size:14px;font-weight:500;color:#E24B4A">-${fmt(g.monto)}</p>
+        <p style="font-size:10px;color:#888">${(g.profiles?.nombre||'?').split(' ')[0]}</p>
+      </div></div>`).join('');
+};
+
+function renderChart(el){
+  const total=STATE.gastos.reduce((s,g)=>s+Number(g.monto),0)||1;
+  const byCat={};STATE.gastos.forEach(g=>{byCat[g.categoria]=(byCat[g.categoria]||0)+Number(g.monto);});
+  const byMem={};STATE.gastos.forEach(g=>{const n=g.profiles?.nombre||'?';byMem[n]=(byMem[n]||0)+Number(g.monto);});
+  el.innerHTML=`
+    <div class="grid2" style="margin-bottom:16px">
+      <div class="stat"><p style="font-size:12px;color:#888">Total</p><p style="font-size:20px;font-weight:500">${fmt(total)}</p></div>
+      <div class="stat"><p style="font-size:12px;color:#888">Transacciones</p><p style="font-size:20px;font-weight:500">${STATE.gastos.length}</p></div>
+    </div>
+    <p style="font-size:13px;font-weight:500;color:#888;margin-bottom:10px">Por categoría</p>
+    ${Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([cat,amt])=>`
+      <div style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:3px">
+          <span>${CICON[cat]||'💳'} ${cat}</span><span style="font-weight:500">${fmt(amt)}</span>
+        </div>
+        <div class="bar-bg"><div class="bar-fill" style="background:${CCOLOR[cat]||'#888'};width:${(amt/total*100).toFixed(1)}%"></div></div>
+        <p style="font-size:11px;color:#888;text-align:right;margin-top:2px">${(amt/total*100).toFixed(0)}%</p>
+      </div>`).join('')}
+    <p style="font-size:13px;font-weight:500;color:#888;margin:16px 0 10px">Por miembro familiar</p>
+    ${Object.entries(byMem).sort((a,b)=>b[1]-a[1]).map(([name,amt])=>`
+      <div class="row">
+        ${avatarHTML(name,null,32)}
+        <div style="flex:1">
+          <p style="font-size:13px;font-weight:500">${name}</p>
+          <div class="bar-bg" style="margin-top:3px"><div class="bar-fill" style="background:#1D9E75;width:${(amt/total*100).toFixed(1)}%"></div></div>
+        </div>
+        <span style="font-size:13px;font-weight:500">${fmt(amt)}</span>
+      </div>`).join('')}`;
+}
+
+// Init
+sb.auth.getSession().then(({data:{session}})=>{
+  if(session?.user)loadUser(session.user);
+  else render();
+});
+sb.auth.onAuthStateChange((_,session)=>{
+  if(session?.user)loadUser(session.user);
+  else{STATE={user:null,profile:null,gastos:[],tab:'home'};render();}
+});
+</script>
+</body>
+</html>
